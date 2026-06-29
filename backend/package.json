@@ -1,0 +1,30 @@
+{
+  "name": "financial-intake-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.0",
+    "cors": "^2.8.0",
+    "express": "^4.21.0",
+    "jsonwebtoken": "^9.0.1",
+    "pdfkit": "^0.15.0",
+    "prisma": "^5.9.0",
+    "@prisma/client": "^5.9.0"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.0",
+    "@types/cors": "^2.8.0",
+    "@types/express": "^5.0.0",
+    "@types/jsonwebtoken": "^9.0.1",
+    "@types/node": "^22.10.0",
+    "@types/pdfkit": "^0.12.1",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}

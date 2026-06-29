@@ -1,0 +1,59 @@
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: financeapp
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command:
+      - bash
+      - -lc
+      - |
+        until </dev/tcp/postgres/5432; do
+          echo "Waiting for Postgres..."
+          sleep 1
+        done
+        npx prisma db push
+        npm start
+    working_dir: /app
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/financeapp
+      JWT_SECRET: supersecret_jwt_key
+      REPORTS_BASE_URL: http://localhost:4000
+      ADMIN_EMAIL: admin@financeapp.local
+      ADMIN_PASSWORD: Admin123!
+      CLIENT_EMAIL: client@financeapp.local
+      CLIENT_PASSWORD: Client123!
+      PORT: "4000"
+    ports:
+      - "4000:4000"
+    depends_on:
+      - postgres
+
+  frontend:
+    build:
+      context: ./frontend
+    command: npm run dev -- --host 0.0.0.0 --port 5173
+    working_dir: /app
+    environment:
+      VITE_API_URL: http://localhost:4000
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+
+volumes:
+  postgres-data:

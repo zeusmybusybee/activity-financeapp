@@ -57,3 +57,11 @@ services:
 
 volumes:
   postgres-data:
+
+
+
+#Email: admin@financeapp.local
+#Password: Admin123!
+
+#Email: client@financeapp.local
+#Password: Client123!

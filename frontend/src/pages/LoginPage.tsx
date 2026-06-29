@@ -56,7 +56,7 @@ export default function LoginPage() {
             />
           </label>
 
-          <button type="submit" className="w-full rounded-2xl bg-brand-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700">
+          <button type="submit" className="w-full rounded-2xl bg-brand-700 px-5 py-3 text-sm font-semibold text-white ">
             Sign in
           </button>
         </form>

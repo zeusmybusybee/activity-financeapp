@@ -39,6 +39,8 @@ services:
       - "4000:4000"
     depends_on:
       - postgres
+    volumes:
+      - reports-data:/app/public/reports
 
   frontend:
     build:
@@ -57,6 +59,7 @@ services:
 
 volumes:
   postgres-data:
+  reports-data:
 
 
 
@@ -65,3 +68,7 @@ volumes:
 
 #Email: client@financeapp.local
 #Password: Client123!
+
+#encoder1@financeapp.local
+#encoder2@financeapp.local
+#Encoder123!

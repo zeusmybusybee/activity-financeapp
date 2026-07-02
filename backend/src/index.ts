@@ -57,71 +57,192 @@ function getReportBaseUrl() {
   return process.env.REPORTS_BASE_URL || 'http://localhost:4000';
 }
 
+const num = (val: any): number => {
+  if (val === undefined || val === null || val === '') return 0;
+  const parsed = parseFloat(String(val).replace(/,/g, ''));
+  return isNaN(parsed) ? 0 : parsed;
+};
+
+const fmt = (v: number) => {
+  if (v === 0) return '-';
+  // Use PHP as Peso symbol since PDFKit default Helvetica does not render unicode '₱' cleanly
+  return 'PHP ' + Math.round(v).toLocaleString('en-US', { maximumFractionDigits: 0 });
+};
+
+const fmtBrackets = (v: number) => {
+  if (v === 0) return '-';
+  if (v < 0) return `(PHP ${Math.round(Math.abs(v)).toLocaleString('en-US', { maximumFractionDigits: 0 })})`;
+  return 'PHP ' + Math.round(v).toLocaleString('en-US', { maximumFractionDigits: 0 });
+};
+
+function drawHeaderAndFooter(doc: any, title: string, subtitle: string, businessName: string, state: string, year: string) {
+  doc.fontSize(16).font('Helvetica-Bold').text(businessName.toUpperCase(), { align: 'center' });
+  doc.fontSize(10).font('Helvetica').text(state, { align: 'center' });
+  doc.fontSize(12).font('Helvetica-Bold').text(title, { align: 'center' });
+  doc.fontSize(10).font('Helvetica-Oblique').text(`${subtitle} ${year}`, { align: 'center' });
+  doc.moveDown(1.5);
+}
+
+function drawSignature(doc: any, signatureData?: string) {
+  if (signatureData) {
+    doc.addPage();
+    doc.fontSize(14).font('Helvetica-Bold').text('Signature and Verification', { underline: true });
+    doc.moveDown(1);
+    doc.fontSize(10).font('Helvetica').text('I hereby certify that the financial information provided represents a true, accurate, and complete record of financial operations.', { align: 'left' });
+    doc.moveDown(2);
+    try {
+      const signatureBuffer = Buffer.from(signatureData.split(',')[1], 'base64');
+      doc.image(signatureBuffer, { fit: [400, 150], align: 'center' });
+    } catch (err) {
+      doc.text('[Drawn e-Signature Image]', { align: 'center' });
+    }
+  }
+}
+
 function generateTrialBalanceReport(submission: any) {
   const filename = `${submission.id}_TB.pdf`;
   const filePath = path.join(reportsDir, filename);
   const stream = fs.createWriteStream(filePath);
-  const doc = new PDFDocument({ margin: 40 });
+  const doc = new PDFDocument({ margin: 40, size: 'A4' });
 
   doc.pipe(stream);
-  doc.fontSize(18).text('Trial Balance', { underline: true, align: 'center' });
-  doc.moveDown();
 
-  const businessName = submission.formData?.businessInfo?.businessName || 'Business';
-  const taxYear = submission.formData?.taxStatus?.taxYear || new Date().getFullYear();
-  doc.fontSize(12).text(`${businessName}`, { align: 'center' });
-  doc.fontSize(10).text(`As of December 31, ${taxYear}`, { align: 'center' });
-  doc.moveDown(2);
+  const businessName = submission.formData?.businessInfo?.businessName || 'ABC INCORPORATED';
+  const state = submission.formData?.businessInfo?.state || 'ABC Building, Quezon City, Philipines';
+  const taxYear = submission.formData?.taxStatus?.taxYear || '2025';
 
-  const accounts = [
-    { name: 'Cash', debit: submission.formData?.assets?.cash || 0, credit: 0 },
-    { name: 'Accounts Receivable', debit: submission.formData?.assets?.accountsReceivable || 0, credit: 0 },
-    { name: 'Equipment', debit: submission.formData?.assets?.equipment || 0, credit: 0 },
-    { name: 'Accounts Payable', debit: 0, credit: submission.formData?.liabilities?.accountsPayable || 0 },
-    { name: 'Short-term Debt', debit: 0, credit: submission.formData?.liabilities?.shortTermDebt || 0 },
-    { name: 'Long-term Debt', debit: 0, credit: submission.formData?.liabilities?.longTermDebt || 0 },
-    { name: 'Owner Capital', debit: 0, credit: submission.formData?.equity?.ownerCapital || 0 },
-    { name: 'Retained Earnings', debit: 0, credit: submission.formData?.equity?.retainedEarnings || 0 },
+  drawHeaderAndFooter(doc, 'TRIAL BALANCE', 'As of December 31,', businessName, state, taxYear);
+
+  // Accounts list based on Trial Balance PDF
+  const accountsData = submission.formData?.trialBalance || {};
+  
+  const accountList = [
+    { key: 'cash', label: 'Cash' },
+    { key: 'tradeReceivables', label: 'Trade and Other Receivables' },
+    { key: 'otherCurrentAsset', label: 'Other Current Asset' },
+    { key: 'equipment', label: 'Property, Plant and Equipment' },
+    { key: 'intangibleAssets', label: 'Intangible Assets' },
+    { key: 'tradePayables', label: 'Trade and Other Payables' },
+    { key: 'notesPayable', label: 'Notes Payable' },
+    { key: 'notesPayableNet', label: 'Notes Payable - net of current portion' },
+    { key: 'equity', label: 'Equity' },
+    { key: 'retainedEarnings', label: 'Retained Earnings - Unappropriated' },
+    { key: 'incomeSummary', label: 'Income Summary' },
+    { key: 'revenue', label: 'Revenue' },
+    { key: 'costOfServices', label: 'Cost of Services' },
+    { key: 'salariesWages', label: 'Salaries, Wages, and Employee Benefits' },
+    { key: 'generalAdmin', label: 'General and Administrative Expense' },
+    { key: 'salesMarketing', label: 'Sales, Marketing and Advertising Expense' },
+    { key: 'travellingTransport', label: 'Travelling and Transportation Expense' },
+    { key: 'mealsEntertainment', label: 'Meals, Representation and Entertainment' },
+    { key: 'legalProfessional', label: 'Legal and Professional Fees' },
+    { key: 'duesSubscriptions', label: 'Dues, Membership and Subscription' },
+    { key: 'miscellaneous', label: 'Miscellaneous Expense' },
+    { key: 'insurance', label: 'Insurance Expense' },
+    { key: 'performanceBond', label: 'Performance Bond' },
+    { key: 'permitsLicenses', label: 'Permits, Fees, Licenses and Taxes' },
+    { key: 'otherExpense', label: 'Other Expense' },
+    { key: 'donation', label: 'Donation' },
+    { key: 'depreciation', label: 'Depreciation Expense' },
+    { key: 'otherIncome', label: 'Other Income' },
+    { key: 'otherExpenses', label: 'Other Expenses' },
+    { key: 'provisionTax', label: 'PROVISION FOR INCOME TAX' }
   ];
 
-  const tableTop = doc.y;
-  const colWidth = 150;
-  const colDebitCredit = 90;
+  let tableTop = doc.y;
+  
+  // Headers
+  doc.fontSize(8).font('Helvetica-Bold');
+  doc.text('Account Name', 40, tableTop, { width: 150 });
+  doc.text('Initial (Dec 31, 2024)', 190, tableTop - 5, { width: 110, align: 'center' });
+  doc.text('Debit', 190, tableTop + 5, { width: 55, align: 'right' });
+  doc.text('Credit', 245, tableTop + 5, { width: 55, align: 'right' });
 
-  doc.fontSize(10).font('Helvetica-Bold');
-  doc.text('Account', 40, tableTop);
-  doc.text('Debit', 190, tableTop, { width: colDebitCredit, align: 'right' });
-  doc.text('Credit', 280, tableTop, { width: colDebitCredit, align: 'right' });
+  doc.text('Year 2025 Movements', 310, tableTop - 5, { width: 110, align: 'center' });
+  doc.text('Debit', 310, tableTop + 5, { width: 55, align: 'right' });
+  doc.text('Credit', 365, tableTop + 5, { width: 55, align: 'right' });
 
-  doc.moveTo(40, tableTop + 15).lineTo(370, tableTop + 15).stroke();
+  doc.text('End Balance 2025', 430, tableTop - 5, { width: 110, align: 'center' });
+  doc.text('Debit', 430, tableTop + 5, { width: 55, align: 'right' });
+  doc.text('Credit', 485, tableTop + 5, { width: 55, align: 'right' });
+
+  tableTop += 18;
+  doc.moveTo(40, tableTop).lineTo(550, tableTop).lineWidth(1).stroke();
+  tableTop += 8;
 
   doc.font('Helvetica');
-  let y = tableTop + 25;
-  let totalDebit = 0, totalCredit = 0;
 
-  accounts.forEach((account) => {
-    doc.fontSize(9).text(account.name, 40, y);
-    doc.text(account.debit > 0 ? `$${account.debit.toLocaleString()}` : '', 190, y, { width: colDebitCredit, align: 'right' });
-    doc.text(account.credit > 0 ? `$${account.credit.toLocaleString()}` : '', 280, y, { width: colDebitCredit, align: 'right' });
-    totalDebit += account.debit;
-    totalCredit += account.credit;
-    y += 20;
+  let totalInitDebit = 0;
+  let totalInitCredit = 0;
+  let totalMoveDebit = 0;
+  let totalMoveCredit = 0;
+  let totalEndDebit = 0;
+  let totalEndCredit = 0;
+
+  accountList.forEach((acc) => {
+    // If the list goes beyond the page height, add page
+    if (tableTop > 730) {
+      doc.addPage();
+      tableTop = 40;
+      doc.fontSize(8).font('Helvetica-Bold');
+      doc.text('Account Name', 40, tableTop, { width: 150 });
+      doc.text('Initial Debit', 190, tableTop, { width: 55, align: 'right' });
+      doc.text('Initial Credit', 245, tableTop, { width: 55, align: 'right' });
+      doc.text('Move Debit', 310, tableTop, { width: 55, align: 'right' });
+      doc.text('Move Credit', 365, tableTop, { width: 55, align: 'right' });
+      doc.text('End Debit', 430, tableTop, { width: 55, align: 'right' });
+      doc.text('End Credit', 485, tableTop, { width: 55, align: 'right' });
+      tableTop += 15;
+      doc.moveTo(40, tableTop).lineTo(550, tableTop).stroke();
+      tableTop += 8;
+      doc.font('Helvetica');
+    }
+
+    const row = accountsData[acc.key] || {};
+    const initD = num(row.initialDebit);
+    const initC = num(row.initialCredit);
+    const moveD = num(row.movementDebit);
+    const moveC = num(row.movementCredit);
+    const endD = num(row.endDebit);
+    const endC = num(row.endCredit);
+
+    totalInitDebit += initD;
+    totalInitCredit += initC;
+    totalMoveDebit += moveD;
+    totalMoveCredit += moveC;
+    totalEndDebit += endD;
+    totalEndCredit += endC;
+
+    doc.fontSize(7.5).text(acc.label, 40, tableTop, { width: 145 });
+    doc.text(fmt(initD), 190, tableTop, { width: 55, align: 'right' });
+    doc.text(fmt(initC), 245, tableTop, { width: 55, align: 'right' });
+    doc.text(fmt(moveD), 310, tableTop, { width: 55, align: 'right' });
+    doc.text(fmt(moveC), 365, tableTop, { width: 55, align: 'right' });
+    doc.text(fmt(endD), 430, tableTop, { width: 55, align: 'right' });
+    doc.text(fmt(endC), 485, tableTop, { width: 55, align: 'right' });
+
+    tableTop += 16;
   });
 
-  doc.moveTo(40, y).lineTo(370, y).stroke();
-  doc.fontSize(10).font('Helvetica-Bold');
-  doc.text('TOTALS', 40, y + 10);
-  doc.text(`$${totalDebit.toLocaleString()}`, 190, y + 10, { width: colDebitCredit, align: 'right' });
-  doc.text(`$${totalCredit.toLocaleString()}`, 280, y + 10, { width: colDebitCredit, align: 'right' });
-  doc.moveTo(40, y + 25).lineTo(370, y + 25).stroke();
+  doc.moveTo(40, tableTop).lineTo(550, tableTop).lineWidth(1).stroke();
+  tableTop += 6;
 
-  if (submission.signatureData) {
-    doc.addPage();
-    doc.fontSize(14).text('Signature', { underline: true });
-    doc.moveDown();
-    const signatureBuffer = Buffer.from(submission.signatureData.split(',')[1], 'base64');
-    doc.image(signatureBuffer, { fit: [450, 200], align: 'center' });
-  }
+  doc.fontSize(8).font('Helvetica-Bold');
+  doc.text('TOTALS', 40, tableTop);
+  doc.text(fmt(totalInitDebit), 190, tableTop, { width: 55, align: 'right' });
+  doc.text(fmt(totalInitCredit), 245, tableTop, { width: 55, align: 'right' });
+  doc.text(fmt(totalMoveDebit), 310, tableTop, { width: 55, align: 'right' });
+  doc.text(fmt(totalMoveCredit), 365, tableTop, { width: 55, align: 'right' });
+  doc.text(fmt(totalEndDebit), 430, tableTop, { width: 55, align: 'right' });
+  doc.text(fmt(totalEndCredit), 485, tableTop, { width: 55, align: 'right' });
+
+  tableTop += 14;
+  doc.moveTo(40, tableTop).lineTo(550, tableTop).lineWidth(1.5).stroke();
+
+  doc.fontSize(8).font('Helvetica-Oblique');
+  doc.text('Note: At year-end, Revenue and Expense accounts are closed to the Income Summary account.', 40, tableTop + 15, { width: 500 });
+
+  drawSignature(doc, submission.signatureData);
 
   doc.end();
   return `${getReportBaseUrl()}/reports/${filename}`;
@@ -131,56 +252,124 @@ function generateProfitAndLossReport(submission: any) {
   const filename = `${submission.id}_PL.pdf`;
   const filePath = path.join(reportsDir, filename);
   const stream = fs.createWriteStream(filePath);
-  const doc = new PDFDocument({ margin: 40 });
+  const doc = new PDFDocument({ margin: 40, size: 'A4' });
 
   doc.pipe(stream);
-  doc.fontSize(18).text('Profit & Loss Statement', { underline: true, align: 'center' });
-  doc.moveDown();
 
-  const businessName = submission.formData?.businessInfo?.businessName || 'Business';
-  const taxYear = submission.formData?.taxStatus?.taxYear || new Date().getFullYear();
-  doc.fontSize(12).text(`${businessName}`, { align: 'center' });
-  doc.fontSize(10).text(`For the Year Ended December 31, ${taxYear}`, { align: 'center' });
-  doc.moveDown(2);
+  const businessName = submission.formData?.businessInfo?.businessName || 'ABC INCORPORATED';
+  const state = submission.formData?.businessInfo?.state || 'ABC Building, Quezon City, Philipines';
+  const taxYear = submission.formData?.taxStatus?.taxYear || '2025';
+
+  drawHeaderAndFooter(doc, 'STATEMENT OF COMPREHENSIVE INCOME', 'For the Year Ended December 31,', businessName, state, taxYear);
 
   const pl = submission.formData?.profitAndLoss || {};
-  const revenue = pl.revenue || 0;
-  const cogs = pl.costOfGoodsSold || 0;
-  const grossProfit = pl.grossProfit || 0;
-  const opex = pl.operatingExpenses || 0;
-  const netIncome = pl.netIncome || 0;
+  const revenue = num(pl.revenue);
+  const costOfServices = num(pl.costOfServices);
+  const grossProfit = num(pl.grossProfit);
+  
+  const opExpenses = pl.operatingExpenses || {};
+  const expenseFields = [
+    { key: 'salariesWages', label: 'Salaries, Wages, and Employee Benefits' },
+    { key: 'generalAdmin', label: 'General and Administrative Expense' },
+    { key: 'salesMarketing', label: 'Sales, Marketing and Advertising Expense' },
+    { key: 'travellingTransport', label: 'Travelling and Transportation Expense' },
+    { key: 'mealsEntertainment', label: 'Meals, Representation and Entertainment' },
+    { key: 'legalProfessional', label: 'Legal and Professional Fees' },
+    { key: 'duesSubscriptions', label: 'Dues, Membership and Subscription' },
+    { key: 'miscellaneous', label: 'Miscellaneous Expense' },
+    { key: 'insurance', label: 'Insurance Expense' },
+    { key: 'performanceBond', label: 'Performance Bond' },
+    { key: 'permitsLicenses', label: 'Permits, Fees, Licenses and Taxes' },
+    { key: 'otherExpense', label: 'Other Expense' },
+    { key: 'donation', label: 'Donation' },
+    { key: 'depreciation', label: 'Depreciation Expense' }
+  ];
 
-  const startY = doc.y;
-  doc.fontSize(11).font('Helvetica-Bold');
-  doc.text('Revenue', 40, startY);
-  doc.font('Helvetica').text(`$${revenue.toLocaleString()}`, 280, startY, { align: 'right' });
+  let y = doc.y;
 
-  doc.fontSize(10).text('Cost of Goods Sold', 60, startY + 25);
-  doc.text(`($${cogs.toLocaleString()})`, 280, startY + 25, { align: 'right' });
+  doc.fontSize(10).font('Helvetica-Bold').text('Revenue', 40, y);
+  doc.font('Helvetica').text(fmt(revenue), 380, y, { width: 120, align: 'right' });
+  y += 18;
 
-  doc.fontSize(11).font('Helvetica-Bold');
-  doc.moveTo(40, startY + 40).lineTo(370, startY + 40).stroke();
-  doc.text('Gross Profit', 40, startY + 50);
-  doc.text(`$${grossProfit.toLocaleString()}`, 280, startY + 50, { align: 'right' });
-  doc.moveTo(40, startY + 65).lineTo(370, startY + 65).stroke();
+  doc.fontSize(10).font('Helvetica').text('Cost of Services', 55, y);
+  doc.font('Helvetica').text(`(${fmt(costOfServices)})`, 380, y, { width: 120, align: 'right' });
+  y += 18;
 
-  doc.fontSize(10).font('Helvetica');
-  doc.text('Operating Expenses', 60, startY + 75);
-  doc.text(`($${opex.toLocaleString()})`, 280, startY + 75, { align: 'right' });
+  doc.moveTo(40, y).lineTo(500, y).lineWidth(1).stroke();
+  y += 6;
 
-  doc.fontSize(11).font('Helvetica-Bold');
-  doc.moveTo(40, startY + 90).lineTo(370, startY + 90).stroke();
-  doc.text('Net Income', 40, startY + 100);
-  doc.text(`$${netIncome.toLocaleString()}`, 280, startY + 100, { align: 'right' });
-  doc.moveTo(40, startY + 115).lineTo(370, startY + 115).stroke();
+  doc.fontSize(10).font('Helvetica-Bold').text('Gross Profit', 40, y);
+  doc.text(fmt(grossProfit), 380, y, { width: 120, align: 'right' });
+  y += 24;
 
-  if (submission.signatureData) {
-    doc.addPage();
-    doc.fontSize(14).text('Signature', { underline: true });
-    doc.moveDown();
-    const signatureBuffer = Buffer.from(submission.signatureData.split(',')[1], 'base64');
-    doc.image(signatureBuffer, { fit: [450, 200], align: 'center' });
-  }
+  doc.fontSize(10).font('Helvetica-Bold').text('Operating Expenses', 40, y);
+  y += 18;
+
+  let totalExpensesSum = 0;
+  doc.font('Helvetica');
+  expenseFields.forEach((field) => {
+    const val = num(opExpenses[field.key]);
+    totalExpensesSum += val;
+    doc.fontSize(9).text(field.label, 55, y);
+    doc.text(fmt(val), 380, y, { width: 120, align: 'right' });
+    y += 16;
+  });
+
+  doc.moveTo(45, y).lineTo(500, y).lineWidth(1).stroke();
+  y += 6;
+
+  doc.fontSize(10).font('Helvetica-Bold').text('Total Operating Expenses', 55, y);
+  doc.text(`(${fmt(num(pl.totalOperatingExpenses || totalExpensesSum))})`, 380, y, { width: 120, align: 'right' });
+  y += 24;
+
+  const operatingProfit = num(pl.operatingProfit || (grossProfit - totalExpensesSum));
+  doc.fontSize(10).font('Helvetica-Bold').text('Operating Profit', 40, y);
+  doc.text(fmt(operatingProfit), 380, y, { width: 120, align: 'right' });
+  y += 24;
+
+  doc.fontSize(10).font('Helvetica-Bold').text('Other Income / (Expenses)', 40, y);
+  y += 16;
+  
+  const otherIncome = num(pl.otherIncome);
+  const otherExpenses = num(pl.otherExpenses);
+  
+  doc.fontSize(9).font('Helvetica').text('Other Income', 55, y);
+  doc.text(fmt(otherIncome), 380, y, { width: 120, align: 'right' });
+  y += 16;
+
+  doc.text('Other Expenses', 55, y);
+  doc.text(`(${fmt(otherExpenses)})`, 380, y, { width: 120, align: 'right' });
+  y += 18;
+
+  const totalOtherIncExp = num(pl.totalOtherIncomeExpenses || (otherIncome - otherExpenses));
+  doc.moveTo(45, y).lineTo(500, y).lineWidth(1).stroke();
+  y += 6;
+  doc.fontSize(9).font('Helvetica-Bold').text('Total Other Income / Expense', 55, y);
+  doc.text(fmtBrackets(totalOtherIncExp), 380, y, { width: 120, align: 'right' });
+  y += 24;
+
+  const incomeBeforeTax = num(pl.incomeBeforeTax || (operatingProfit + totalOtherIncExp));
+  doc.fontSize(10).font('Helvetica-Bold').text('INCOME (LOSS) BEFORE INCOME TAX', 40, y);
+  doc.text(fmt(incomeBeforeTax), 380, y, { width: 120, align: 'right' });
+  y += 18;
+
+  const provisionTax = num(pl.provisionTax || (incomeBeforeTax * 0.25));
+  doc.fontSize(9).font('Helvetica').text('PROVISION FOR INCOME TAX (25%)', 55, y);
+  doc.text(`(${fmt(provisionTax)})`, 380, y, { width: 120, align: 'right' });
+  y += 18;
+
+  doc.moveTo(40, y).lineTo(500, y).lineWidth(1.5).stroke();
+  y += 8;
+
+  const netIncome = num(pl.netIncome || (incomeBeforeTax - provisionTax));
+  doc.fontSize(11).font('Helvetica-Bold').text('NET INCOME (LOSS)', 40, y);
+  doc.text(fmt(netIncome), 380, y, { width: 120, align: 'right' });
+  y += 16;
+  doc.moveTo(40, y).lineTo(500, y).lineWidth(1).stroke();
+  y += 2;
+  doc.moveTo(40, y).lineTo(500, y).lineWidth(1).stroke();
+
+  drawSignature(doc, submission.signatureData);
 
   doc.end();
   return `${getReportBaseUrl()}/reports/${filename}`;
@@ -190,84 +379,397 @@ function generateBalanceSheetReport(submission: any) {
   const filename = `${submission.id}_BS.pdf`;
   const filePath = path.join(reportsDir, filename);
   const stream = fs.createWriteStream(filePath);
-  const doc = new PDFDocument({ margin: 40 });
+  const doc = new PDFDocument({ margin: 40, size: 'A4' });
 
   doc.pipe(stream);
-  doc.fontSize(18).text('Balance Sheet', { underline: true, align: 'center' });
-  doc.moveDown();
 
-  const businessName = submission.formData?.businessInfo?.businessName || 'Business';
-  const taxYear = submission.formData?.taxStatus?.taxYear || new Date().getFullYear();
-  doc.fontSize(12).text(`${businessName}`, { align: 'center' });
-  doc.fontSize(10).text(`As of December 31, ${taxYear}`, { align: 'center' });
-  doc.moveDown(2);
+  const businessName = submission.formData?.businessInfo?.businessName || 'ABC INCORPORATED';
+  const state = submission.formData?.businessInfo?.state || 'ABC Building, Quezon City, Philipines';
+  const taxYear = submission.formData?.taxStatus?.taxYear || '2025';
 
-  const assets = submission.formData?.assets || {};
-  const liabilities = submission.formData?.liabilities || {};
-  const equity = submission.formData?.equity || {};
+  drawHeaderAndFooter(doc, 'STATEMENT OF FINANCIAL POSITION', 'As of December 31,', businessName, state, taxYear);
 
-  const totalAssets = assets.totalAssets || 0;
-  const totalLiabilities = liabilities.totalLiabilities || 0;
-  const totalEquity = equity.totalEquity || 0;
+  const bs = submission.formData?.balanceSheet || {};
+  const assets = bs.assets || {};
+  const liabilities = bs.liabilities || {};
+  const equity = bs.equity || {};
+
+  const cash = num(assets.cash);
+  const receivables = num(assets.tradeReceivables);
+  const otherCurrent = num(assets.otherCurrentAsset);
+  const totalCurrentAssets = cash + receivables + otherCurrent;
+
+  const ppe = num(assets.equipment);
+  const intangibles = num(assets.intangibleAssets);
+  const totalNonCurrentAssets = ppe + intangibles;
+
+  const totalAssets = totalCurrentAssets + totalNonCurrentAssets;
+
+  const tradePayables = num(liabilities.tradePayables);
+  const notesPayable = num(liabilities.notesPayable);
+  const totalCurrentLiabilities = tradePayables + notesPayable;
+
+  const notesPayableNet = num(liabilities.notesPayableNet);
+  const totalNonCurrentLiabilities = notesPayableNet;
+
+  const totalLiabilities = totalCurrentLiabilities + totalNonCurrentLiabilities;
+
+  const capitalStock = num(equity.capitalStock);
+  const retainedUnappropriated = num(equity.retainedUnappropriated);
+  const retainedAppropriated = num(equity.retainedAppropriated);
+  const totalRetained = retainedUnappropriated + retainedAppropriated;
+
+  const totalEquity = capitalStock + totalRetained;
 
   let y = doc.y;
 
-  doc.fontSize(11).font('Helvetica-Bold');
-  doc.text('ASSETS', 40, y);
+  // -- ASSETS --
+  doc.fontSize(11).font('Helvetica-Bold').text('ASSETS', 40, y);
+  y += 18;
+
+  doc.fontSize(10).font('Helvetica-Bold').text('Current Assets:', 55, y);
+  y += 15;
+
+  doc.fontSize(9.5).font('Helvetica').text('Cash', 70, y);
+  doc.text(fmt(cash), 380, y, { width: 120, align: 'right' });
+  y += 15;
+
+  doc.text('Trade and Other Receivables', 70, y);
+  doc.text(fmt(receivables), 380, y, { width: 120, align: 'right' });
+  y += 15;
+
+  doc.text('Other Current Assets', 70, y);
+  doc.text(fmt(otherCurrent), 380, y, { width: 120, align: 'right' });
+  y += 16;
+
+  doc.moveTo(70, y).lineTo(500, y).lineWidth(1).stroke();
+  y += 6;
+  doc.fontSize(10).font('Helvetica-Bold').text('Total Current Assets', 80, y);
+  doc.text(fmt(totalCurrentAssets), 380, y, { width: 120, align: 'right' });
   y += 20;
 
-  doc.fontSize(10).font('Helvetica');
-  doc.text('Current Assets:', 60, y);
+  // Non current
+  doc.fontSize(10).font('Helvetica-Bold').text('Non-Current Assets:', 55, y);
   y += 15;
-  doc.text(`Cash: $${(assets.cash || 0).toLocaleString()}`, 80, y);
+
+  doc.fontSize(9.5).font('Helvetica').text('Property, Plant and Equipment', 70, y);
+  doc.text(fmt(ppe), 380, y, { width: 120, align: 'right' });
   y += 15;
-  doc.text(`Accounts Receivable: $${(assets.accountsReceivable || 0).toLocaleString()}`, 80, y);
+
+  doc.text('Intangible Assets', 70, y);
+  doc.text(fmt(intangibles), 380, y, { width: 120, align: 'right' });
+  y += 16;
+
+  doc.moveTo(70, y).lineTo(500, y).lineWidth(1).stroke();
+  y += 6;
+  doc.fontSize(10).font('Helvetica-Bold').text('Total Non-Current Assets', 80, y);
+  doc.text(fmt(totalNonCurrentAssets), 380, y, { width: 120, align: 'right' });
+  y += 18;
+
+  doc.moveTo(40, y).lineTo(500, y).lineWidth(1.5).stroke();
+  y += 6;
+  doc.fontSize(10.5).font('Helvetica-Bold').text('TOTAL ASSETS', 40, y);
+  doc.text(fmt(totalAssets), 380, y, { width: 120, align: 'right' });
+  y += 24;
+
+  // -- LIABILITIES & EQUITY --
+  doc.fontSize(11).font('Helvetica-Bold').text('LIABILITIES & STOCKHOLDERS EQUITY', 40, y);
+  y += 18;
+
+  doc.fontSize(10).font('Helvetica-Bold').text('Current Liabilities:', 55, y);
   y += 15;
-  doc.text(`Equipment: $${(assets.equipment || 0).toLocaleString()}`, 80, y);
+
+  doc.fontSize(9.5).font('Helvetica').text('Trade and Other Payables', 70, y);
+  doc.text(fmt(tradePayables), 380, y, { width: 120, align: 'right' });
+  y += 15;
+
+  doc.text('Notes Payable', 70, y);
+  doc.text(fmt(notesPayable), 380, y, { width: 120, align: 'right' });
+  y += 16;
+
+  doc.moveTo(70, y).lineTo(500, y).lineWidth(1).stroke();
+  y += 6;
+  doc.fontSize(10).font('Helvetica-Bold').text('Total Current Liabilities', 80, y);
+  doc.text(fmt(totalCurrentLiabilities), 380, y, { width: 120, align: 'right' });
+  y += 20;
+
+  // Non current liab
+  doc.fontSize(10).font('Helvetica-Bold').text('Non-Current Liabilities:', 55, y);
+  y += 15;
+
+  doc.fontSize(9.5).font('Helvetica').text('Notes Payable - net of current portion', 70, y);
+  doc.text(fmt(notesPayableNet), 380, y, { width: 120, align: 'right' });
+  y += 16;
+
+  doc.moveTo(70, y).lineTo(500, y).lineWidth(1).stroke();
+  y += 6;
+  doc.fontSize(10).font('Helvetica-Bold').text('Total Non-Current Liabilities', 80, y);
+  doc.text(fmt(totalNonCurrentLiabilities), 380, y, { width: 120, align: 'right' });
   y += 20;
 
   doc.font('Helvetica-Bold');
-  doc.text(`Total Assets: $${totalAssets.toLocaleString()}`, 40, y);
-  y += 30;
+  doc.text('Total Liabilities', 55, y);
+  doc.text(fmt(totalLiabilities), 380, y, { width: 120, align: 'right' });
+  y += 24;
 
-  doc.text('LIABILITIES', 40, y);
+  // -- EQUITY --
+  doc.fontSize(10).font('Helvetica-Bold').text('Equity:', 55, y);
+  y += 15;
+
+  doc.fontSize(9.5).font('Helvetica').text('Capital Stock - ₱100 par value', 70, y);
+  doc.text(fmt(capitalStock), 380, y, { width: 120, align: 'right' });
+  y += 15;
+
+  doc.text('Retained Earnings - Unappropriated', 70, y);
+  doc.text(fmt(retainedUnappropriated), 380, y, { width: 120, align: 'right' });
+  y += 15;
+
+  doc.text('Retained Earnings - Appropriated', 70, y);
+  doc.text(fmt(retainedAppropriated), 380, y, { width: 120, align: 'right' });
+  y += 16;
+
+  doc.moveTo(70, y).lineTo(500, y).lineWidth(1).stroke();
+  y += 6;
+  doc.fontSize(10).font('Helvetica-Bold').text('Total Equity', 80, y);
+  doc.text(fmt(totalEquity), 380, y, { width: 120, align: 'right' });
   y += 20;
+
+  doc.moveTo(40, y).lineTo(500, y).lineWidth(1.5).stroke();
+  y += 6;
+  doc.fontSize(10.5).font('Helvetica-Bold').text('TOTAL LIABILITIES & STOCKHOLDERS EQUITY', 40, y);
+  doc.text(fmt(totalLiabilities + totalEquity), 380, y, { width: 120, align: 'right' });
+  y += 18;
+
+  doc.moveTo(40, y).lineTo(500, y).lineWidth(1).stroke();
+  y += 2;
+  doc.moveTo(40, y).lineTo(500, y).lineWidth(1).stroke();
+
+  doc.fontSize(8.5).font('Helvetica-Oblique').text('Note: Asset - Liabilities & Equity should always be ZERO.', 40, y + 12);
+
+  drawSignature(doc, submission.signatureData);
+
+  doc.end();
+  return `${getReportBaseUrl()}/reports/${filename}`;
+}
+
+function generateEquityReport(submission: any) {
+  const filename = `${submission.id}_EQ.pdf`;
+  const filePath = path.join(reportsDir, filename);
+  const stream = fs.createWriteStream(filePath);
+  const doc = new PDFDocument({ margin: 40, size: 'A4' });
+
+  doc.pipe(stream);
+
+  const businessName = submission.formData?.businessInfo?.businessName || 'ABC INCORPORATED';
+  const state = submission.formData?.businessInfo?.state || 'ABC Building, Quezon City, Philipines';
+  const taxYear = submission.formData?.taxStatus?.taxYear || '2025';
+
+  drawHeaderAndFooter(doc, 'STATEMENT OF CHANGES IN EQUITY', 'For the Year Ended December 31,', businessName, state, taxYear);
+
+  const eq = submission.formData?.equityChanges || {};
+
+  const colWidths = [120, 80, 80, 80, 70, 80]; // Account, Capital Stock, Appropriated, Unappropriated, OCI, Total
+  let tableTop = doc.y;
+
+  doc.fontSize(8).font('Helvetica-Bold');
+  doc.text('Particulars', 40, tableTop, { width: colWidths[0] });
+  doc.text('Capital Stock', 40 + colWidths[0], tableTop, { width: colWidths[1], align: 'right' });
+  doc.text('RE Appropriated', 40 + colWidths[0] + colWidths[1], tableTop, { width: colWidths[2], align: 'right' });
+  doc.text('RE Unappropriated', 40 + colWidths[0] + colWidths[1] + colWidths[2], tableTop, { width: colWidths[3], align: 'right' });
+  doc.text('OCI', 40 + colWidths[0] + colWidths[1] + colWidths[2] + colWidths[3], tableTop, { width: colWidths[4], align: 'right' });
+  doc.text('Total', 40 + colWidths[0] + colWidths[1] + colWidths[2] + colWidths[3] + colWidths[4], tableTop, { width: colWidths[5], align: 'right' });
+
+  tableTop += 15;
+  doc.moveTo(40, tableTop).lineTo(550, tableTop).lineWidth(1).stroke();
+  tableTop += 8;
+
+  const rows = [
+    { label: 'Balances at December 31, 2024', key: 'initial' },
+    { label: 'Common Stock issued', key: 'commonStock' },
+    { label: 'Common Stock Subscribed', key: 'commonStockSub' },
+    { label: 'Stock Subscription Receivable', key: 'stockSubRec' },
+    { label: 'Net Income for the year', key: 'netIncome' },
+    { label: 'Stock Dividends Declared', key: 'stockDividends' },
+    { label: 'Cash Dividends Declared', key: 'cashDividends' },
+    { label: 'Appropriation of Retained Earnings', key: 'appropriation' },
+    { label: 'Balances at December 31, 2025', key: 'ending' }
+  ];
 
   doc.font('Helvetica');
-  doc.text('Current Liabilities:', 60, y);
+  rows.forEach((r) => {
+    const data = eq[r.key] || {};
+    const cap = num(data.capitalStock);
+    const app = num(data.reAppropriated);
+    const unapp = num(data.reUnappropriated);
+    const oci = num(data.oci);
+    const tot = num(data.total || (cap + app + unapp + oci));
+
+    if (r.key === 'ending') {
+      doc.moveTo(40, tableTop - 2).lineTo(550, tableTop - 2).lineWidth(1).stroke();
+      doc.font('Helvetica-Bold');
+    }
+
+    doc.fontSize(8).text(r.label, 40, tableTop, { width: colWidths[0] });
+    doc.text(fmt(cap), 40 + colWidths[0], tableTop, { width: colWidths[1], align: 'right' });
+    doc.text(fmt(app), 40 + colWidths[0] + colWidths[1], tableTop, { width: colWidths[2], align: 'right' });
+    doc.text(fmt(unapp), 40 + colWidths[0] + colWidths[1] + colWidths[2], tableTop, { width: colWidths[3], align: 'right' });
+    doc.text(fmt(oci), 40 + colWidths[0] + colWidths[1] + colWidths[2] + colWidths[3], tableTop, { width: colWidths[4], align: 'right' });
+    doc.text(fmt(tot), 40 + colWidths[0] + colWidths[1] + colWidths[2] + colWidths[3] + colWidths[4], tableTop, { width: colWidths[5], align: 'right' });
+
+    tableTop += 16;
+  });
+
+  tableTop += 4;
+  doc.moveTo(40, tableTop).lineTo(550, tableTop).lineWidth(1).stroke();
+  doc.moveTo(40, tableTop + 2).lineTo(550, tableTop + 2).lineWidth(1).stroke();
+
+  drawSignature(doc, submission.signatureData);
+
+  doc.end();
+  return `${getReportBaseUrl()}/reports/${filename}`;
+}
+
+function generateCashFlowReport(submission: any) {
+  const filename = `${submission.id}_CF.pdf`;
+  const filePath = path.join(reportsDir, filename);
+  const stream = fs.createWriteStream(filePath);
+  const doc = new PDFDocument({ margin: 40, size: 'A4' });
+
+  doc.pipe(stream);
+
+  const businessName = submission.formData?.businessInfo?.businessName || 'ABC INCORPORATED';
+  const state = submission.formData?.businessInfo?.state || 'ABC Building, Quezon City, Philipines';
+  const taxYear = submission.formData?.taxStatus?.taxYear || '2025';
+
+  drawHeaderAndFooter(doc, 'STATEMENT OF CASH FLOW', 'For the Year Ended December 31,', businessName, state, taxYear);
+
+  const cf = submission.formData?.cashFlow || {};
+  const op = cf.operating || {};
+  const inv = cf.investing || {};
+  const fin = cf.financing || {};
+
+  const netIncome = num(op.netIncome);
+  const depreciation = num(op.depreciation);
+  const opBeforeWC = netIncome + depreciation;
+
+  const decRec = num(op.receivablesChange);
+  const decOther = num(op.otherCurrentChange);
+  const incPay = num(op.payablesChange);
+
+  const netOpsGen = opBeforeWC + decRec + decOther + incPay;
+  const interestPaid = num(op.interestPaid);
+  const netOps = netOpsGen + interestPaid;
+
+  const ppePurchase = num(inv.ppePurchase);
+  const intangiblePurchase = num(inv.intangiblePurchase);
+  const netInvesting = ppePurchase + intangiblePurchase;
+
+  const notesPayableChange = num(fin.notesPayableChange);
+  const netFinancing = notesPayableChange;
+
+  const netCashIncrease = netOps + netInvesting + netFinancing;
+  const cashBeginning = num(cf.cashBeginning);
+  const cashEnding = cashBeginning + netCashIncrease;
+
+  let y = doc.y;
+
+  // -- OPERATING --
+  doc.fontSize(10).font('Helvetica-Bold').text('CASH FLOWS FROM OPERATING ACTIVITIES', 40, y);
+  y += 16;
+
+  doc.fontSize(9.5).font('Helvetica').text('Net Income', 55, y);
+  doc.text(fmt(netIncome), 380, y, { width: 120, align: 'right' });
   y += 15;
-  doc.text(`Accounts Payable: $${(liabilities.accountsPayable || 0).toLocaleString()}`, 80, y);
+
+  doc.text('Adjustments for: Depreciation', 55, y);
+  doc.text(fmt(depreciation), 380, y, { width: 120, align: 'right' });
+  y += 16;
+
+  doc.moveTo(55, y).lineTo(500, y).lineWidth(1).stroke();
+  y += 6;
+  doc.font('Helvetica-Bold').text('Operating Income before working capital changes', 55, y);
+  doc.text(fmt(opBeforeWC), 380, y, { width: 120, align: 'right' });
+  y += 18;
+
+  doc.fontSize(9.5).font('Helvetica');
+  doc.text('Decrease (increase) in Trade and Other Receivables', 55, y);
+  doc.text(fmtBrackets(decRec), 380, y, { width: 120, align: 'right' });
   y += 15;
-  doc.text(`Short-term Debt: $${(liabilities.shortTermDebt || 0).toLocaleString()}`, 80, y);
+
+  doc.text('Decrease (increase) in Other Current Assets', 55, y);
+  doc.text(fmtBrackets(decOther), 380, y, { width: 120, align: 'right' });
   y += 15;
-  doc.text(`Long-term Debt: $${(liabilities.longTermDebt || 0).toLocaleString()}`, 80, y);
-  y += 20;
 
-  doc.font('Helvetica-Bold');
-  doc.text(`Total Liabilities: $${totalLiabilities.toLocaleString()}`, 40, y);
-  y += 30;
+  doc.text('Increase (decrease) in Trade and Other Payables', 55, y);
+  doc.text(fmtBrackets(incPay), 380, y, { width: 120, align: 'right' });
+  y += 16;
 
-  doc.text('EQUITY', 40, y);
-  y += 20;
-
-  doc.font('Helvetica');
-  doc.text(`Owner Capital: $${(equity.ownerCapital || 0).toLocaleString()}`, 60, y);
+  doc.moveTo(55, y).lineTo(500, y).lineWidth(1).stroke();
+  y += 6;
+  doc.font('Helvetica-Bold').text('Net cash generated from operations', 55, y);
+  doc.text(fmt(netOpsGen), 380, y, { width: 120, align: 'right' });
   y += 15;
-  doc.text(`Retained Earnings: $${(equity.retainedEarnings || 0).toLocaleString()}`, 60, y);
-  y += 20;
 
-  doc.font('Helvetica-Bold');
-  doc.text(`Total Equity: $${totalEquity.toLocaleString()}`, 40, y);
-  y += 20;
-  doc.text(`Total Liabilities + Equity: $${(totalLiabilities + totalEquity).toLocaleString()}`, 40, y);
+  doc.font('Helvetica').text('Interest Paid', 55, y);
+  doc.text(`(${fmt(Math.abs(interestPaid))})`, 380, y, { width: 120, align: 'right' });
+  y += 16;
 
-  if (submission.signatureData) {
-    doc.addPage();
-    doc.fontSize(14).text('Signature', { underline: true });
-    doc.moveDown();
-    const signatureBuffer = Buffer.from(submission.signatureData.split(',')[1], 'base64');
-    doc.image(signatureBuffer, { fit: [450, 200], align: 'center' });
-  }
+  doc.moveTo(55, y).lineTo(500, y).lineWidth(1).stroke();
+  y += 6;
+  doc.font('Helvetica-Bold').text('Net cash flows from operating activities', 55, y);
+  doc.text(fmt(netOps), 380, y, { width: 120, align: 'right' });
+  y += 24;
+
+  // -- INVESTING --
+  doc.fontSize(10).font('Helvetica-Bold').text('CASH FLOWS FROM INVESTING ACTIVITIES', 40, y);
+  y += 16;
+
+  doc.fontSize(9.5).font('Helvetica').text('Purchase of Property, Plant & Equipment', 55, y);
+  doc.text(fmtBrackets(ppePurchase), 380, y, { width: 120, align: 'right' });
+  y += 15;
+
+  doc.text('Increase in Intangible Asset', 55, y);
+  doc.text(fmtBrackets(intangiblePurchase), 380, y, { width: 120, align: 'right' });
+  y += 16;
+
+  doc.moveTo(55, y).lineTo(500, y).lineWidth(1).stroke();
+  y += 6;
+  doc.font('Helvetica-Bold').text('Net Cash flows used in Investing Activities', 55, y);
+  doc.text(fmtBrackets(netInvesting), 380, y, { width: 120, align: 'right' });
+  y += 24;
+
+  // -- FINANCING --
+  doc.fontSize(10).font('Helvetica-Bold').text('CASH FLOWS FROM FINANCING ACTIVITIES', 40, y);
+  y += 16;
+
+  doc.fontSize(9.5).font('Helvetica').text('Net increase (decrease) in Notes Payable', 55, y);
+  doc.text(fmtBrackets(notesPayableChange), 380, y, { width: 120, align: 'right' });
+  y += 16;
+
+  doc.moveTo(55, y).lineTo(500, y).lineWidth(1).stroke();
+  y += 6;
+  doc.font('Helvetica-Bold').text('Net cash provided by (used in) financing activities', 55, y);
+  doc.text(fmtBrackets(netFinancing), 380, y, { width: 120, align: 'right' });
+  y += 24;
+
+  // -- SUMMARY --
+  doc.moveTo(40, y).lineTo(500, y).lineWidth(1.5).stroke();
+  y += 8;
+
+  doc.fontSize(10).font('Helvetica-Bold').text('NET INCREASE (DECREASE) IN CASH', 40, y);
+  doc.text(fmtBrackets(netCashIncrease), 380, y, { width: 120, align: 'right' });
+  y += 18;
+
+  doc.font('Helvetica').text('CASH AT THE BEGINNING OF THE YEAR', 45, y);
+  doc.text(fmt(cashBeginning), 380, y, { width: 120, align: 'right' });
+  y += 18;
+
+  doc.font('Helvetica-Bold').text('CASH AT END OF THE YEAR', 45, y);
+  doc.text(fmt(cashEnding), 380, y, { width: 120, align: 'right' });
+  y += 16;
+  doc.moveTo(40, y).lineTo(500, y).lineWidth(1.5).stroke();
+
+  drawSignature(doc, submission.signatureData);
 
   doc.end();
   return `${getReportBaseUrl()}/reports/${filename}`;
@@ -308,6 +810,27 @@ async function ensureDefaultUsers() {
       },
     });
     console.log(`Created client user: ${clientEmail}`);
+  }
+
+  // Create 2 default Financial Encoder accounts
+  const encoders = [
+    { email: 'encoder1@financeapp.local', password: 'Encoder123!' },
+    { email: 'encoder2@financeapp.local', password: 'Encoder123!' },
+  ];
+
+  for (const enc of encoders) {
+    const existingEncoder = await prisma.user.findUnique({ where: { email: enc.email } });
+    if (!existingEncoder) {
+      const passwordHash = await bcrypt.hash(enc.password, 10);
+      await prisma.user.create({
+        data: {
+          email: enc.email,
+          passwordHash,
+          role: 'CLIENT',
+        },
+      });
+      console.log(`Created financial encoder user: ${enc.email}`);
+    }
   }
 }
 
@@ -396,6 +919,8 @@ app.post('/submissions', authMiddleware, async (req, res) => {
       const pdfTrialBalance = generateTrialBalanceReport(populated);
       const pdfProfitLoss = generateProfitAndLossReport(populated);
       const pdfBalanceSheet = generateBalanceSheetReport(populated);
+      const pdfEquity = generateEquityReport(populated);
+      const pdfCashFlow = generateCashFlowReport(populated);
       
       await prisma.intakeSubmission.update({
         where: { id: submission.id },
@@ -403,6 +928,8 @@ app.post('/submissions', authMiddleware, async (req, res) => {
           pdfTrialBalance,
           pdfProfitLoss,
           pdfBalanceSheet,
+          pdfEquity,
+          pdfCashFlow,
         },
       });
       return res.status(201).json({ 
@@ -410,11 +937,57 @@ app.post('/submissions', authMiddleware, async (req, res) => {
         pdfTrialBalance,
         pdfProfitLoss,
         pdfBalanceSheet,
+        pdfEquity,
+        pdfCashFlow,
       });
     }
   }
 
   res.status(201).json(submission);
+});
+
+// Admin endpoint to delete single or multiple submissions recursively
+app.delete('/submissions', authMiddleware, adminOnly, async (req, res) => {
+  const { ids } = req.body as { ids?: string[] };
+  if (!ids || !Array.isArray(ids) || ids.length === 0) {
+    return res.status(400).json({ message: 'Valid submission ids are required for deletion.' });
+  }
+
+  try {
+    // Delete files from storage folder for clean directory hygiene
+    const targets = await prisma.intakeSubmission.findMany({
+      where: { id: { in: ids } }
+    });
+
+    for (const sub of targets) {
+      const tbFile = `${sub.id}_TB.pdf`;
+      const plFile = `${sub.id}_PL.pdf`;
+      const bsFile = `${sub.id}_BS.pdf`;
+      const eqFile = `${sub.id}_EQ.pdf`;
+      const cfFile = `${sub.id}_CF.pdf`;
+
+      [tbFile, plFile, bsFile, eqFile, cfFile].forEach(filename => {
+        const fullPath = path.join(reportsDir, filename);
+        if (fs.existsSync(fullPath)) {
+          try {
+            fs.unlinkSync(fullPath);
+          } catch {
+            // ignore if lock held
+          }
+        }
+      });
+    }
+
+    // Delete records from database
+    await prisma.intakeSubmission.deleteMany({
+      where: { id: { in: ids } },
+    });
+
+    return res.json({ success: true, count: targets.length });
+  } catch (error) {
+    console.error('Failed to perform admin deletion:', error);
+    return res.status(500).json({ message: 'Internal server error during deletion operations.' });
+  }
 });
 
 ensureDefaultUsers()

@@ -6,26 +6,30 @@ export default function ClientWelcomePage() {
   const navigate = useNavigate();
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 py-8">
-      <div className="w-full max-w-3xl rounded-3xl border border-slate-200 bg-white p-10 shadow-xl">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-slate-900 text-slate-100 px-4 py-8">
+      <div className="w-full max-w-2xl rounded-3xl border border-slate-800 bg-slate-950/60 p-10 shadow-2xl backdrop-blur-sm">
         <div className="text-center">
-          <p className="text-sm uppercase tracking-[0.2em] text-brand-600">Welcome back</p>
-          <h1 className="mt-4 text-4xl font-semibold text-slate-900">Hello, {auth.user?.email}</h1>
-          <p className="mt-3 text-slate-500">Start or continue your multi-step financial intake form to create your submission.</p>
+          <p className="text-xs uppercase tracking-[0.22em] text-cyan-400 font-extrabold">Welcome back</p>
+          <h1 className="mt-4 text-3xl font-black text-white bg-gradient-to-r from-slate-100 to-slate-200 bg-clip-text text-transparent">
+            Hello, {auth.user?.email}
+          </h1>
+          <p className="mt-3 text-sm text-slate-400 leading-relaxed">
+            Authorized session established. Access your comprehensive multi-step digital ledger sheets to create or continue audit submissions under your Data Entry Clerk credentials.
+          </p>
         </div>
 
         <div className="mt-10 grid gap-4 sm:grid-cols-2">
           <button
             type="button"
             onClick={() => navigate('/client/intake')}
-            className="rounded-2xl bg-brand-600 px-6 py-4 text-base font-semibold text-white transition hover:bg-brand-700"
+            className="rounded-2xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold px-6 py-4 transition-all transform hover:-translate-y-0.5"
           >
-            Continue intake form
+            Start / Continue Audit Sheets
           </button>
           <button
             type="button"
             onClick={() => auth.logout()}
-            className="rounded-2xl border border-slate-300 bg-white px-6 py-4 text-base font-semibold text-slate-700 transition hover:border-slate-400"
+            className="rounded-2xl border border-slate-800 bg-slate-900 hover:bg-slate-800 text-slate-300 font-bold px-6 py-4 transition"
           >
             Sign out
           </button>

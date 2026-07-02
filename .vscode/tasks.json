@@ -1,0 +1,39 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "backend: prisma generate",
+			"type": "shell",
+			"command": "cd backend; npx.cmd prisma generate --schema ..\\prisma\\schema.prisma"
+		},
+		{
+			"label": "backend: build",
+			"type": "shell",
+			"command": "cd backend; npm.cmd run build",
+			"problemMatcher": [
+				"$tsc"
+			]
+		},
+		{
+			"label": "backend: prisma db push",
+			"type": "shell",
+			"command": "cd backend; npx.cmd prisma db push --schema ..\\prisma\\schema.prisma"
+		},
+		{
+			"label": "backend: seed",
+			"type": "shell",
+			"command": "cd backend; npm.cmd run seed"
+		},
+		{
+			"label": "backend: dev",
+			"type": "shell",
+			"command": "cd backend; npm.cmd run dev",
+			"isBackground": true
+		},
+		{
+			"label": "backend: stop node",
+			"type": "shell",
+			"command": "taskkill /IM node.exe /F"
+		}
+	]
+}

@@ -34,6 +34,8 @@ model IntakeSubmission {
   pdfTrialBalance  String?
   pdfProfitLoss    String?
   pdfBalanceSheet  String?
+  pdfEquity        String?
+  pdfCashFlow      String?
   submittedAt      DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt

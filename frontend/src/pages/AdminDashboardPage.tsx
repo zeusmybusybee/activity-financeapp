@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import api from '../utils/api';
 import { useAuth } from '../state/auth';
+import ThemeToggle from '../components/ThemeToggle';
 
 type Submission = {
   id: string;
@@ -100,7 +101,7 @@ export default function AdminDashboardPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col justify-between">
+    <div className="theme-page admin-dashboard-page min-h-screen bg-slate-900 text-slate-100 flex flex-col justify-between">
       {/* HEADER NAVBAR */}
       <header className="border-b border-slate-800 bg-slate-950 px-6 py-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -111,12 +112,15 @@ export default function AdminDashboardPage() {
             ADMIN CENTRAL
           </span>
         </div>
-        <button
-          onClick={() => auth.logout()}
-          className="bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white px-4 py-2 rounded-xl text-sm font-semibold border border-slate-700 transition"
-        >
-          Sign Out
-        </button>
+        <div className="flex items-center gap-3">
+          <ThemeToggle />
+          <button
+            onClick={() => auth.logout()}
+            className="bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white px-4 py-2 rounded-xl text-sm font-semibold border border-slate-700 transition"
+          >
+            Sign Out
+          </button>
+        </div>
       </header>
 
       {/* CORE WORKSPACE */}

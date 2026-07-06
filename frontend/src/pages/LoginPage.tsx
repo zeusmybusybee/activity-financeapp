@@ -1,5 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import ThemeToggle from '../components/ThemeToggle';
 import { useAuth } from '../state/auth';
 
 export default function LoginPage() {
@@ -24,13 +25,18 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-900 text-slate-100 px-4 py-12">
+    <div className="theme-page login-page flex min-h-screen items-center justify-center bg-slate-900 text-slate-100 px-4 py-12">
       <div className="w-full max-w-md rounded-3xl border border-slate-800 bg-slate-950/60 p-10 shadow-2xl backdrop-blur-sm">
-        <div className="mb-8 text-center">
-          <span className="text-2xl font-extrabold tracking-wider bg-gradient-to-r from-cyan-400 to-indigo-500 bg-clip-text text-transparent">
-            Finance App v.2
-          </span>
-          <p className="mt-3 text-sm text-slate-400">Sign in to continue to your financial intake workflow.</p>
+        <div className="mb-8">
+          <div className="mb-6 flex justify-end">
+            <ThemeToggle />
+          </div>
+          <div className="text-center">
+            <span className="text-2xl font-extrabold tracking-wider bg-gradient-to-r from-cyan-400 to-indigo-500 bg-clip-text text-transparent">
+              Finance App v.2
+            </span>
+            <p className="mt-3 text-sm text-slate-400">Sign in to continue to your financial intake workflow.</p>
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-6">

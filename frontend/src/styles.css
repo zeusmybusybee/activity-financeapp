@@ -2,6 +2,14 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
 html,
 body,
 #root {
@@ -9,5 +17,134 @@ body,
 }
 
 body {
+  background-color: #020617;
+}
+
+.theme-toggle {
+  border: 1px solid #334155;
+  background-color: #0f172a;
+  color: #e2e8f0;
+  border-radius: 0.75rem;
+  padding: 0.55rem 0.9rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.25rem;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.theme-toggle:hover {
+  background-color: #1e293b;
+}
+
+[data-theme='light'] .theme-toggle {
+  border-color: #cbd5e1;
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+[data-theme='light'] .theme-toggle:hover {
   background-color: #f8fafc;
+}
+
+[data-theme='light'] .theme-page {
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+[data-theme='light'] .theme-page .bg-slate-950,
+[data-theme='light'] .theme-page .bg-slate-950\/80,
+[data-theme='light'] .theme-page .bg-slate-950\/60,
+[data-theme='light'] .theme-page .bg-slate-950\/50,
+[data-theme='light'] .theme-page .bg-slate-950\/40,
+[data-theme='light'] .theme-page .bg-slate-950\/30,
+[data-theme='light'] .theme-page .bg-slate-950\/20,
+[data-theme='light'] .theme-page .bg-slate-800,
+[data-theme='light'] .theme-page .bg-slate-700,
+[data-theme='light'] .theme-page .bg-slate-900,
+[data-theme='light'] .theme-page .bg-slate-900\/50,
+[data-theme='light'] .theme-page .bg-slate-900\/40,
+[data-theme='light'] .theme-page .bg-slate-900\/20,
+[data-theme='light'] .theme-page .bg-cyan-950,
+[data-theme='light'] .theme-page .bg-cyan-950\/40,
+[data-theme='light'] .theme-page .bg-cyan-950\/15,
+[data-theme='light'] .theme-page .bg-emerald-950\/30 {
+  background-color: rgba(255, 255, 255, 0.92);
+}
+
+[data-theme='light'] .theme-page .border-slate-855,
+[data-theme='light'] .theme-page .border-slate-850,
+[data-theme='light'] .theme-page .border-slate-800,
+[data-theme='light'] .theme-page .border-slate-700,
+[data-theme='light'] .theme-page .border-cyan-800,
+[data-theme='light'] .theme-page .border-cyan-400\/20,
+[data-theme='light'] .theme-page .border-emerald-400\/20 {
+  border-color: #cbd5e1;
+}
+
+[data-theme='light'] .theme-page .text-white,
+[data-theme='light'] .theme-page .text-slate-100,
+[data-theme='light'] .theme-page .text-slate-200,
+[data-theme='light'] .theme-page .text-slate-300,
+[data-theme='light'] .theme-page .text-slate-400,
+[data-theme='light'] .theme-page .text-slate-500,
+[data-theme='light'] .theme-page .text-slate-600 {
+  color: #0f172a;
+}
+
+[data-theme='light'] .theme-page input,
+[data-theme='light'] .theme-page select,
+[data-theme='light'] .theme-page textarea {
+  background-color: #ffffff;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+
+[data-theme='light'] .theme-page input::placeholder,
+[data-theme='light'] .theme-page textarea::placeholder {
+  color: #64748b;
+}
+
+[data-theme='light'] .client-welcome-page .bg-clip-text,
+[data-theme='light'] .client-intake-page .bg-clip-text {
+  background-image: linear-gradient(to right, #0f172a, #334155);
+}
+
+[data-theme='light'] .client-intake-page h3,
+[data-theme='light'] .client-intake-page .text-cyan-400,
+[data-theme='light'] .admin-dashboard-page .text-cyan-400 {
+  color: #0f172a;
+}
+
+[data-theme='light'] .admin-dashboard-page thead,
+[data-theme='light'] .admin-dashboard-page tbody,
+[data-theme='light'] .client-intake-page thead,
+[data-theme='light'] .client-intake-page tbody {
+  background-color: rgba(255, 255, 255, 0.92);
+}
+
+[data-theme='light'] .admin-dashboard-page thead th,
+[data-theme='light'] .admin-dashboard-page tbody td,
+[data-theme='light'] .client-intake-page thead th,
+[data-theme='light'] .client-intake-page tbody td {
+  color: #0f172a;
+}
+
+[data-theme='light'] .admin-dashboard-page a,
+[data-theme='light'] .client-intake-page a {
+  color: #0f172a;
+}
+
+[data-theme='light'] .theme-page .hover\:bg-slate-900\/20:hover,
+[data-theme='light'] .theme-page .hover\:bg-slate-900\/60:hover,
+[data-theme='light'] .theme-page .hover\:bg-slate-800:hover,
+[data-theme='light'] .theme-page .hover\:bg-slate-700:hover,
+[data-theme='light'] .theme-page .hover\:bg-cyan-950:hover,
+[data-theme='light'] .theme-page .hover\:bg-red-950:hover {
+  background-color: #e2e8f0;
+}
+
+[data-theme='light'] .theme-page .hover\:text-white:hover,
+[data-theme='light'] .theme-page .hover\:text-cyan-400:hover,
+[data-theme='light'] .theme-page .hover\:text-red-300:hover {
+  color: #0f172a;
 }
